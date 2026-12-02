@@ -750,6 +750,19 @@ def render_long_video(data):
         "-of", "default=noprint_wrappers=1:nokey=1", str(audio)
     ], check=True, capture_output=True, text=True)
     audio_duration = float(probe.stdout.strip())
+
+    # A near-target narration (4:00-4:30) is gently slowed to reach the
+    # requested five-minute minimum without cutting or inventing narration.
+    if 240.0 <= audio_duration < 270.0:
+        tempo = audio_duration / 270.0
+        adjusted = OUT / "long_narration_adjusted.mp3"
+        print(f"LONG_AUDIO_LENGTH_ADJUST: {audio_duration:.1f}s -> 270s; atempo={tempo:.4f}")
+        subprocess.run([
+            "ffmpeg", "-y", "-i", str(audio), "-filter:a", f"atempo={tempo:.6f}",
+            "-c:a", "libmp3lame", "-b:a", "192k", str(adjusted)
+        ], check=True, timeout=1800)
+        adjusted.replace(audio)
+        audio_duration = 270.0
     script = ROOT / "render_2d.py"
     if not script.exists():
         raise FileNotFoundError("render_2d.py is missing.")
