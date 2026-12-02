@@ -380,116 +380,46 @@ def make_cta_card():
     return path
 
 def make_voice(text, path):
-    """Prefer ElevenLabs multilingual Hindi TTS; use local Chatterbox only as a fallback."""
-    import urllib.request
-    import urllib.error
-    import tempfile
+    """Generate narration with the user's original local Chatterbox voice clone."""
+    import re
 
-    api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
-    voice_id = os.getenv("ELEVENLABS_VOICE_ID", "").strip()
-
-    if api_key and voice_id:
-        import re
-        # Keep chunks small and split only at sentence boundaries where possible.
-        sentences = [s.strip() for s in re.split(r"(?<=[।!?])\\s+", text.strip()) if s.strip()]
-        chunks, current = [], ""
-        for sentence in sentences:
-            while len(sentence) > 4200:
-                cut = sentence.rfind(" ", 0, 4200)
-                if cut < 100:
-                    cut = 4200
-                if current:
-                    chunks.append(current)
-                    current = ""
-                chunks.append(sentence[:cut].strip())
-                sentence = sentence[cut:].strip()
-            candidate = (current + " " + sentence).strip()
-            if len(candidate) <= 4200:
-                current = candidate
-            else:
-                if current:
-                    chunks.append(current)
-                current = sentence
-        if current:
-            chunks.append(current)
-
-        print(f"ELEVENLABS: generating natural Hindi narration; chunks={len(chunks)}.")
-        temp_dir = Path(tempfile.mkdtemp(prefix="elevenlabs_tts_"))
-        chunk_paths = []
-        for index, chunk in enumerate(chunks):
-            payload = {
-                "text": chunk,
-                "model_id": os.getenv("ELEVENLABS_MODEL_ID", "eleven_multilingual_v2"),
-                "voice_settings": {
-                    "stability": float(os.getenv("ELEVENLABS_STABILITY", "0.42")),
-                    "similarity_boost": float(os.getenv("ELEVENLABS_SIMILARITY", "0.82")),
-                    "style": float(os.getenv("ELEVENLABS_STYLE", "0.22")),
-                    "use_speaker_boost": True
-                }
-            }
-            if index > 0:
-                payload["previous_text"] = chunks[index - 1][-400:]
-            if index + 1 < len(chunks):
-                payload["next_text"] = chunks[index + 1][:400]
-            request = urllib.request.Request(
-                f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128",
-                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                headers={"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "audio/mpeg"},
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(request, timeout=300) as response:
-                    audio_bytes = response.read()
-            except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", errors="replace")[:1200]
-                raise RuntimeError(f"ELEVENLABS_API_ERROR: HTTP {exc.code}: {detail}") from exc
-            chunk_path = temp_dir / f"chunk_{index:03d}.mp3"
-            chunk_path.write_bytes(audio_bytes)
-            chunk_paths.append(chunk_path)
-            print(f"ELEVENLABS_CHUNK_SUCCESS={index + 1}/{len(chunks)}")
-
-        concat_file = temp_dir / "concat.txt"
-        concat_file.write_text(
-            "".join(f"file '{p.as_posix()}'\\n" for p in chunk_paths),
-            encoding="utf-8",
-        )
-        subprocess.run([
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
-            "-c:a", "libmp3lame", "-b:a", "192k", str(path)
-        ], check=True, timeout=1800)
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        if not Path(path).is_file() or Path(path).stat().st_size == 0:
-            raise RuntimeError("ELEVENLABS_FAILED: narration audio file was not created.")
-        print("ELEVENLABS_TTS_SUCCESS=" + str(path))
-        return
-
-    print("ELEVENLABS_NOT_CONFIGURED: using local Chatterbox voice fallback.")
     reference = Path(os.getenv(
         "VOICE_REFERENCE_PATH",
-        r"C:\\Users\\USER\\Desktop\\ShortsFactory_Starter\\ShortsFactory\\input\\my_voice_reference.wav",
+        r"C:\Users\USER\Desktop\ShortsFactory_Starter\ShortsFactory\input\my_voice_reference.wav",
     ))
     chatterbox_python = Path(os.getenv(
         "CHATTERBOX_PYTHON",
-        r"C:\\Users\\USER\\Desktop\\ShortsFactory_Starter\\ShortsFactory\\chatterbox_env\\Scripts\\python.exe",
+        r"C:\Users\USER\Desktop\ShortsFactory_Starter\ShortsFactory\chatterbox_env\Scripts\python.exe",
     ))
     helper = ROOT / "local_chatterbox_tts.py"
+
     if not reference.is_file():
-        raise FileNotFoundError("VOICE_REFERENCE_MISSING: Put your own reference recording at " + str(reference))
+        raise FileNotFoundError("VOICE_REFERENCE_MISSING: " + str(reference))
     if not chatterbox_python.is_file():
-        raise FileNotFoundError("CHATTERBOX_ENV_MISSING: Chatterbox Python environment not found at " + str(chatterbox_python))
+        raise FileNotFoundError("CHATTERBOX_ENV_MISSING: " + str(chatterbox_python))
     if not helper.is_file():
         raise FileNotFoundError("local_chatterbox_tts.py is missing from the repository.")
+
+    # Improve spoken delivery without changing the selected speaker/reference voice.
+    # Devanagari punctuation gives the model natural breath and sentence boundaries.
+    spoken_text = re.sub(r"[ \t]+", " ", text.strip())
+    spoken_text = re.sub(r"\n{3,}", "\n\n", spoken_text)
+    spoken_text = re.sub(r"([।!?])(?=\S)", r"\1 ", spoken_text)
     wav_path = Path(path).with_suffix(".wav")
-    print("LOCAL_CHATTERBOX: generating Hindi narration with your own reference voice.")
+    print("LOCAL_CHATTERBOX: using the SAME original personal voice clone; natural Hindi delivery tuning enabled.")
     subprocess.run(
-        [str(chatterbox_python), str(helper), "--text", text,
+        [str(chatterbox_python), str(helper), "--text", spoken_text,
          "--reference", str(reference), "--output", str(wav_path)],
-        check=True, timeout=14400,
+        check=True,
+        timeout=14400,
     )
+    # Gentle loudness normalization only; no pitch shifting or voice conversion.
     subprocess.run(
-        ["ffmpeg", "-y", "-i", str(wav_path), "-vn", "-c:a", "libmp3lame",
-         "-b:a", "192k", str(path)],
-        check=True, timeout=1800,
+        ["ffmpeg", "-y", "-i", str(wav_path), "-vn",
+         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+         "-c:a", "libmp3lame", "-b:a", "192k", str(path)],
+        check=True,
+        timeout=1800,
     )
     wav_path.unlink(missing_ok=True)
     if not Path(path).is_file() or Path(path).stat().st_size == 0:
