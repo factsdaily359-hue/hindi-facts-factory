@@ -540,7 +540,7 @@ def ask_gemini_long():
         model = genai.GenerativeModel(MODEL)
     prompt = """
 Create ONE original, accurate long-form Hindi YouTube explainer designed for an approximately 8-minute video.
-Return ONLY valid JSON with keys: title, narration, description, sources, scenes.
+Return ONLY one JSON object with this exact structure and types: {"title":"Hindi title","narration":"850-950 Hindi words","description":"Hindi summary","sources":["https://credible-source-1","https://credible-source-2"],"scenes":["scene 1 description","scene 2 description","scene 3 description","scene 4 description","scene 5 description","scene 6 description","scene 7 description","scene 8 description"]}. Do not rename keys. scenes MUST be an array of exactly 8 strings. sources MUST be an array of 2 to 4 URL strings.
 Rules:
 - Topic must be different from the daily Short whenever possible; choose an engaging science, nature, space, history, or everyday-life mystery.
 - narration must be 850-950 words in natural conversational Indian Hindi (Devanagari), suitable for a native Indian male narrator.
@@ -567,11 +567,19 @@ Rules:
     except Exception as exc:
         print(f"GEMINI_UNAVAILABLE: Long-video script generation failed ({exc}); switching to local Ollama.")
         data = json.loads(generate_with_ollama(prompt, 0.55, "Long video"))
-    if not all(k in data for k in ["title", "narration", "description", "sources", "scenes"]):
-        raise ValueError("Long-video response is missing required fields.")
-    if len(data["scenes"]) != 8 or len(data["narration"].split()) < 700:
-        raise ValueError("Long-video script is too short or has an invalid scene count.")
-    if not data["sources"]:
+    required = ["title", "narration", "description", "sources", "scenes"]
+    missing = [k for k in required if k not in data]
+    scenes_value = data.get("scenes")
+    sources_value = data.get("sources")
+    scene_count = len(scenes_value) if isinstance(scenes_value, list) else "not-an-array"
+    narration_words = len(data.get("narration", "").split()) if isinstance(data.get("narration"), str) else 0
+    if missing or not isinstance(scenes_value, list) or scene_count != 8:
+        print(f"LOCAL_AI_LONG_SCHEMA_ERROR: missing={missing}; scenes_type={type(scenes_value).__name__}; scenes_count={scene_count}; returned_keys={list(data.keys())}")
+        raise ValueError("Long-video AI response schema is invalid; see LOCAL_AI_LONG_SCHEMA_ERROR above.")
+    if not isinstance(data.get("narration"), str) or narration_words < 700:
+        print(f"LOCAL_AI_LONG_LENGTH_ERROR: narration_words={narration_words}")
+        raise ValueError("Long-video script is too short.")
+    if not isinstance(sources_value, list) or not sources_value:
         raise ValueError("No source references returned for long video.")
     return data
 
