@@ -3,6 +3,7 @@ import json
 import os
 import random
 import subprocess
+import shutil
 import textwrap
 from pathlib import Path
 
@@ -20,6 +21,9 @@ MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 VOICE = os.getenv("TTS_VOICE", "hi-IN-MadhurNeural")
 FONT_PATH = os.getenv("HINDI_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf")
 BOLD_FONT_PATH = os.getenv("HINDI_BOLD_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf")
+BLENDER_EXE = os.getenv("BLENDER_EXE") or shutil.which("blender") or r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
+if not Path(BLENDER_EXE).exists():
+    raise FileNotFoundError(f"Blender executable not found: {BLENDER_EXE}")
 
 def generate_with_quota_retry(model, prompt, generation_config, label):
     """Retry only short-lived Gemini outages; never burn requests on exhausted quota."""
@@ -379,7 +383,7 @@ def render_3d_video(data):
     if not script.exists():
         raise FileNotFoundError("render_3d.py is missing.")
     subprocess.run([
-        "blender", "--background", "--python", str(script), "--",
+        BLENDER_EXE, "--background", "--python", str(script), "--",
         str(scene_json), str(OUT)
     ], check=True, timeout=2100)
     audio = OUT / "narration.mp3"
@@ -583,7 +587,7 @@ def render_long_video(data):
     if not blender_script.exists():
         raise FileNotFoundError("render_3d.py is missing.")
     subprocess.run([
-        "blender", "--background", "--python", str(blender_script), "--",
+        BLENDER_EXE, "--background", "--python", str(blender_script), "--",
         str(scene_json), str(OUT), "long"
     ], check=True, timeout=2400)
 
