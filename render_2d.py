@@ -7,7 +7,7 @@ out = Path(out_dir); out.mkdir(exist_ok=True)
 data = json.loads(Path(meta_path).read_text(encoding="utf-8"))
 long_mode = mode == "long"
 W,H = (1920,1080) if long_mode else (1080,1920)
-labels = data.get("scenes",[]) if long_mode else data.get("screens",[])
+labels = data.get("scenes",[]) if long_mode else data.get("visual_scenes", data.get("screens",[]))
 count = 8 if long_mode else 5
 labels = (labels + ["একটি আশ্চর্য আবিষ্কার"]*count)[:count]
 
