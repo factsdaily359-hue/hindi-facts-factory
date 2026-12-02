@@ -131,9 +131,11 @@ def generate_with_ollama(prompt, temperature, label):
 
 
 def ask_gemini():
-    key = os.environ["GEMINI_API_KEY"]
-    genai.configure(api_key=key)
-    model = genai.GenerativeModel(MODEL)
+    key = os.getenv("GEMINI_API_KEY")
+    model = None
+    if key:
+        genai.configure(api_key=key)
+        model = genai.GenerativeModel(MODEL)
     prompt = """
 Create ONE highly engaging, accurate, original Hindi fact for a 35-45 second YouTube Short designed to earn attention and hold viewers until the final reveal.
 Return ONLY valid JSON with keys: title, narration, screens, description, sources.
@@ -151,6 +153,8 @@ Rules:
 - Avoid repeating common generic facts.
 """
     try:
+        if model is None:
+            raise RuntimeError("GEMINI_API_KEY is not configured.")
         response = generate_with_quota_retry(
             model, prompt,
             {"temperature": 0.65, "response_mime_type": "application/json"},
