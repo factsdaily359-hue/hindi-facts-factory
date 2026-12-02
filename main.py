@@ -96,26 +96,26 @@ def generate_with_quota_retry(model, prompt, generation_config, label):
             time.sleep(wait_seconds)
 
 def generate_with_ollama(prompt, temperature, label):
-    """Use the local Ollama service on the self-hosted Windows runner."""
+    """Use Ollama chat API with thinking disabled for clean JSON responses."""
     import urllib.request
-    import urllib.error
 
     base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
     model_name = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
     payload = {
         "model": model_name,
-        "prompt": prompt,
+        "messages": [{"role": "user", "content": prompt}],
         "stream": False,
+        "think": False,
         "format": "json",
         "options": {"temperature": temperature, "num_predict": 5000},
     }
     request = urllib.request.Request(
-        base_url + "/api/generate",
+        base_url + "/api/chat",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    print(f"LOCAL_AI: generating {label} with Ollama model {model_name}.")
+    print(f"LOCAL_AI: generating {label} with Ollama model {model_name} via /api/chat (thinking disabled).")
     try:
         with urllib.request.urlopen(request, timeout=900) as response:
             result = json.loads(response.read().decode("utf-8"))
@@ -125,9 +125,14 @@ def generate_with_ollama(prompt, temperature, label):
             f"Check that Ollama is running and model '{model_name}' is installed. "
             f"Details: {exc}"
         ) from exc
-    if not result.get("response"):
-        raise RuntimeError(f"LOCAL_OLLAMA_FAILED: Ollama returned an empty {label} response.")
-    return result["response"]
+
+    content = (result.get("message") or {}).get("content", "")
+    if not content:
+        raise RuntimeError(
+            f"LOCAL_OLLAMA_FAILED: Ollama returned an empty {label} chat message. "
+            f"Response keys: {', '.join(result.keys())}"
+        )
+    return content
 
 
 def ask_gemini():
