@@ -4,7 +4,7 @@ from pathlib import Path
 
 import torch
 import torchaudio
-from chatterbox.tts import ChatterboxTTS
+from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
 
 def split_text(text, max_chars=260):
@@ -46,14 +46,17 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"CHATTERBOX_DEVICE={device}", flush=True)
     torch.set_num_threads(4)
-    model = ChatterboxTTS.from_pretrained(device=device)
+    model = ChatterboxMultilingualTTS.from_pretrained(device=device)
 
     pieces = split_text(args.text)
     print(f"CHATTERBOX_TEXT_CHUNKS={len(pieces)}", flush=True)
     audio_parts = []
     for index, piece in enumerate(pieces, start=1):
         print(f"CHATTERBOX_RENDERING_CHUNK={index}/{len(pieces)}", flush=True)
-        generated = model.generate(piece, audio_prompt_path=args.reference)
+        generated = model.generate(
+            piece, language_id="hi", audio_prompt_path=args.reference,
+            exaggeration=0.35, cfg_weight=0.20, temperature=0.75,
+        )
         generated = generated.detach().cpu()
         if generated.ndim == 1:
             generated = generated.unsqueeze(0)
