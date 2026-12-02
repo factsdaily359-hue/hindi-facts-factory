@@ -22,16 +22,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Verify local NVIDIA GPU, Blender and FFmpeg
-        shell: powershell
+        shell: cmd
         run: |
           python --version
-          pip --version
+          python -m pip --version
           nvidia-smi
-          if (!(Test-Path "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")) { throw "Blender 5.3 not found at the configured path." }
+          if not exist "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" exit /b 1
           ffmpeg -version
 
       - name: Install Python dependencies
-        shell: powershell
+        shell: cmd
         run: python -m pip install -r requirements.txt
 
       - name: Generate and publish Daily Hindi Short + 8-Minute Long Video
@@ -44,7 +44,7 @@ jobs:
           YOUTUBE_PRIVACY_STATUS: public
           NO_UPLOAD: "true"
           BLENDER_EXE: "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe"
-        shell: powershell
+        shell: cmd
         run: python main.py
 
       - name: Archive generated Short and Long Video
