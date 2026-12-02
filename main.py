@@ -588,11 +588,11 @@ def ask_gemini_long():
         genai.configure(api_key=key)
         model = genai.GenerativeModel(MODEL)
     prompt = """
-Create ONE original, accurate long-form Hindi YouTube explainer designed for an approximately 8-minute video.
-Return ONLY one JSON object with this exact structure and types: {"title":"Hindi title","narration":"850-950 Hindi words","description":"Hindi summary","sources":["https://credible-source-1","https://credible-source-2"],"scenes":["scene 1 description","scene 2 description","scene 3 description","scene 4 description","scene 5 description","scene 6 description","scene 7 description","scene 8 description"]}. Do not rename keys. scenes MUST be an array of exactly 8 strings. sources MUST be an array of 2 to 4 URL strings.
+Create ONE original, accurate long-form Hindi YouTube explainer designed for an approximately 5-6-minute video.
+Return ONLY one JSON object with this exact structure and types: {"title":"Hindi title","narration":"650-750 Hindi words","description":"Hindi summary","sources":["https://credible-source-1","https://credible-source-2"],"scenes":["scene 1 description","scene 2 description","scene 3 description","scene 4 description","scene 5 description","scene 6 description","scene 7 description","scene 8 description"]}. Do not rename keys. scenes MUST be an array of exactly 8 strings. sources MUST be an array of 2 to 4 URL strings.
 Rules:
 - Topic must be different from the daily Short whenever possible; choose an engaging science, nature, space, history, or everyday-life mystery.
-- narration must be 850-950 words in natural conversational Indian Hindi (Devanagari), suitable for a native Indian male narrator.
+- narration must be 650-750 words in natural conversational Indian Hindi (Devanagari), suitable for a native Indian male narrator.
 - Open with a powerful 10-second hook and a clear question; do not greet viewers or introduce the channel.
 - Build a coherent story with a clear beginning, progressive explanations, concrete examples, surprising but verified details, and a satisfying conclusion.
 - Write for spoken delivery, not an essay: use clear everyday Indian Hindi, short-to-medium sentences, natural punctuation and breathing pauses; spell out numbers where practical; avoid awkward English acronyms, tongue-twisting compounds and overly Sanskritized words. Explain technical ideas simply. No padding, repeated points, fake suspense, fabricated facts, or exaggerated claims.
@@ -631,7 +631,7 @@ Rules:
         indices = [round(i * (scene_count - 1) / 7) for i in range(8)]
         data["scenes"] = [scenes_value[i].strip() for i in indices]
         print(f"LOCAL_AI_LONG_SCENES_NORMALIZED: {scene_count} scenes reduced to 8 story beats.")
-    if not isinstance(data.get("narration"), str) or narration_words < 700:
+    if not isinstance(data.get("narration"), str) or narration_words < 550:
         print(f"LOCAL_AI_LONG_LENGTH_ERROR: narration_words={narration_words}")
         raise ValueError("Long-video script is too short.")
     if not isinstance(sources_value, list) or not sources_value:
@@ -744,21 +744,19 @@ def upload_long_video(path, data):
 
 
 def main():
-    # Create both formats daily; the long-form script is generated separately.
-    short_data = ask_gemini()
-    (OUT / "short_metadata.json").write_text(json.dumps(short_data, ensure_ascii=False, indent=2), encoding="utf-8")
-    short_video = render_2d_video(short_data)
+    # Long-form only: generate one 5-6 minute Hindi video; no Shorts are created.
     long_data = ask_gemini_long()
     (OUT / "long_metadata.json").write_text(json.dumps(long_data, ensure_ascii=False, indent=2), encoding="utf-8")
     long_video, long_seconds = render_long_video(long_data)
     print(f"LONG_VIDEO_DURATION_SECONDS={long_seconds:.1f}")
-    make_thumbnail(short_video, short_data["title"], "short_thumbnail.jpg", (1080, 1920))
+    if not 270 <= long_seconds <= 390:
+        raise ValueError(
+            f"LONG_VIDEO_DURATION_OUT_OF_RANGE: {long_seconds:.1f}s; expected approximately 5-6 minutes."
+        )
     make_thumbnail(long_video, long_data["title"], "long_thumbnail.jpg", (1280, 720))
     if os.getenv("NO_UPLOAD", "true").lower() == "true":
-        print("SHORT_READY_NO_UPLOAD=" + str(short_video))
-        print("LONG_READY_NO_UPLOAD=" + str(long_video))
+        print("LONG_VIDEO_READY_NO_UPLOAD=" + str(long_video))
         return
-    upload_video(short_video, short_data)
     upload_long_video(long_video, long_data)
 
 if __name__ == "__main__":
