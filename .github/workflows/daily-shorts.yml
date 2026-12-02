@@ -26,7 +26,6 @@ jobs:
         run: |
           python --version
           python -m pip --version
-          if not exist "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" exit /b 1
           ffmpeg -version
 
       - name: Install Python dependencies
@@ -42,7 +41,6 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY_STATUS: public
           NO_UPLOAD: "true"
-          BLENDER_EXE: "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe"
         shell: cmd
         run: python main.py
 
