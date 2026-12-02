@@ -42,8 +42,8 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          YOUTUBE_PRIVACY_STATUS: unlisted
-          NO_UPLOAD: "true"
+          YOUTUBE_PRIVACY_STATUS: public
+          NO_UPLOAD: "false"
         run: python main.py
 
       - name: Save generated Short and Long Video for review
