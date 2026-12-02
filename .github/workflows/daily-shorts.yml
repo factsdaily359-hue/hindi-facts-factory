@@ -1,4 +1,4 @@
-name: Hindi Facts Shorts Factory
+name: Hindi Facts Daily Auto Publisher
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  create-review-videos:
+  create-and-publish-videos:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -35,7 +35,7 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Generate Daily Hindi Short + 8-Minute Long Video (review only)
+      - name: Generate and publish Daily Hindi Short + 8-Minute Long Video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.8-flash
@@ -46,7 +46,7 @@ jobs:
           NO_UPLOAD: "false"
         run: python main.py
 
-      - name: Save generated Short and Long Video for review
+      - name: Archive generated Short and Long Video
         if: always()
         uses: actions/upload-artifact@v4
         with:
