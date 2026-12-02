@@ -60,7 +60,8 @@ def main():
     out = Path(out_dir)
     data = json.loads(Path(meta_path).read_text(encoding="utf-8"))
     is_long = mode == "long"
-    width, height = (768, 512) if is_long else (512, 768)
+    gen_width, gen_height = (768, 512) if is_long else (512, 896)
+    width, height = (1920, 1080) if is_long else (1080, 1920)
     labels = data.get("visual_scenes", []) if not is_long else data.get("scenes", [])
     expected = 8 if is_long else 5
     if not isinstance(labels, list) or len(labels) < expected:
@@ -84,8 +85,8 @@ def main():
             result = pipe(
                 prompt=make_prompt(label, i, expected),
                 negative_prompt=NEGATIVE,
-                width=width,
-                height=height,
+                width=gen_width,
+                height=gen_height,
                 num_inference_steps=22,
                 guidance_scale=7.0,
                 generator=generator,
@@ -105,11 +106,11 @@ def main():
         clip = out / f"ai_scene_{i+1:02d}.mp4"
         frames = max(48, round(durations[i] * 24))
         vf = (
-            f"scale={width*2}:{height*2}:force_original_aspect_ratio=increase,"
-            f"crop={width*2}:{height*2},"
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},"
             f"zoompan=z='min(zoom+0.00018,1.10)':"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-            f"d={frames}:s={width*2}x{height*2}:fps=24,"
+            f"d={frames}:s={width}x{height}:fps=24,"
             "format=yuv420p"
         )
         subprocess.run(
@@ -146,7 +147,7 @@ def main():
     subprocess.run(
         ["ffmpeg", "-y", "-i", str(visual), "-i", str(audio),
          "-map", "0:v:0", "-map", "1:a:0",
-         "-vf", f"scale={width*2}:{height*2}:flags=lanczos,fps=24,format=yuv420p",
+         "-vf", f"scale={width}:{height}:flags=lanczos,fps=24,format=yuv420p",
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
          "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
          str(final)],
