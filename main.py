@@ -26,7 +26,8 @@ def generate_with_quota_retry(model, prompt, generation_config, label):
     import time
 
     transient_delays = [30, 60]
-    for attempt in range(len(transient_delays) + 1):
+    rate_limit_delays = [15, 30, 45]
+    for attempt in range(max(len(transient_delays), len(rate_limit_delays)) + 1):
         try:
             return model.generate_content(
                 prompt,
@@ -35,18 +36,40 @@ def generate_with_quota_retry(model, prompt, generation_config, label):
             )
         except Exception as exc:
             message = str(exc).lower()
-            quota_error = (
-                "resource_exhausted" in message
-                or "429" in message
-                or "generate_content_free_tier_requests" in message
-                or "quota exceeded" in message
+            # Gemini Free Tier can return HTTP 429 for a short per-minute
+            # request limit. That is temporary and must not be mistaken for
+            # an exhausted daily quota.
+            per_minute_limit = (
+                "per minute" in message
+                or "requestsperminute" in message
+                or "requests_per_minute" in message
             )
-            if quota_error:
+            if per_minute_limit:
+                if attempt >= len(rate_limit_delays):
+                    raise RuntimeError(
+                        f"GEMINI_RATE_LIMIT: {label} generation still rate-limited "
+                        "after backoff. No video was uploaded."
+                    ) from exc
+                wait_seconds = rate_limit_delays[attempt]
+                print(
+                    f"GEMINI_RATE_LIMIT: {label} request limited; "
+                    f"retrying in {wait_seconds}s (attempt {attempt + 1}/"
+                    f"{len(rate_limit_delays)})."
+                )
+                time.sleep(wait_seconds)
+                continue
+
+            daily_quota_error = (
+                "per day" in message
+                or "per_day" in message
+                or "daily quota" in message
+                or "billing" in message
+            )
+            if daily_quota_error:
                 raise RuntimeError(
-                    f"GEMINI_QUOTA_EXHAUSTED: {label} generation stopped without "
-                    "retries because the Gemini API quota is exhausted. "
-                    "Wait for the quota reset or use a project/model with available quota. "
-                    "No video was uploaded."
+                    f"GEMINI_QUOTA_EXHAUSTED: {label} generation stopped because "
+                    "the daily/project quota is exhausted. Wait for its reset or "
+                    "use a project with available quota. No video was uploaded."
                 ) from exc
 
             transient_error = (
