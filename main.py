@@ -615,7 +615,54 @@ Rules:
         data = json.loads(response.text)
     except Exception as exc:
         print(f"GEMINI_UNAVAILABLE: Long-video script generation failed ({exc}); switching to local Ollama.")
-        data = json.loads(generate_with_ollama(prompt, 0.55, "Long video"))
+        # First ask Ollama for the topic, metadata, sources and eight scene beats.
+        data = json.loads(generate_with_ollama(prompt, 0.55, "Long video outline"))
+        if not isinstance(data, dict):
+            raise ValueError("LOCAL_AI_LONG_SCHEMA_ERROR: Ollama did not return a JSON object.")
+
+        # Small local models sometimes obey the JSON schema but return only a
+        # few dozen words. Build the narration in five separately generated
+        # chapters so each request has a manageable 120-145 word target.
+        topic = str(data.get("title", "")).strip()
+        seed = str(data.get("narration", "")).strip()
+        chapters = [
+            ("opening hook and background", "Start with a strong curiosity hook, introduce the central question and explain the basic background."),
+            ("first explanation", "Explain the first major mechanism or historical step with simple concrete examples."),
+            ("second explanation", "Continue with a different important mechanism or development; add useful verified context without repeating chapter two."),
+            ("real-world example and surprising detail", "Give a vivid real-world example and explain one genuinely surprising, relevant detail."),
+            ("full conclusion", "Connect the explanations, answer the opening question clearly, give a satisfying conclusion, then end with a natural comment question and this exact CTA: ऐसे ही दिलचस्प वीडियो के लिए चैनल को सब्सक्राइब करें।"),
+        ]
+        narration_parts = []
+        for chapter_number, (chapter_name, instruction) in enumerate(chapters, start=1):
+            chapter_prompt = f"""
+Write chapter {chapter_number} of 5 for a continuous Hindi YouTube documentary about: {topic}.
+Existing short draft for topic context: {seed[:1200]}
+Chapter purpose: {chapter_name}. {instruction}
+Return ONLY valid JSON: {{"narration":"..."}}
+The narration value MUST contain 120-145 whitespace-separated Hindi words in Devanagari.
+Use natural conversational Indian Hindi for spoken narration, not formal essay language.
+Do not greet viewers, do not add headings, do not use bullet points, and do not repeat earlier chapters.
+Keep all facts cautious and plausible; never invent statistics, dates, studies or quotations.
+Write complete connected paragraphs with natural transitions. This is one part of a 5-6 minute video.
+"""
+            chapter_data = None
+            for attempt in range(2):
+                raw = generate_with_ollama(chapter_prompt, 0.65, f"Long video chapter {chapter_number}")
+                try:
+                    candidate = json.loads(raw)
+                except json.JSONDecodeError:
+                    candidate = {}
+                chapter_text = candidate.get("narration", "") if isinstance(candidate, dict) else ""
+                chapter_words = len(chapter_text.split()) if isinstance(chapter_text, str) else 0
+                if chapter_words >= 100:
+                    chapter_data = chapter_text.strip()
+                    break
+                print(f"LOCAL_AI_LONG_CHAPTER_RETRY: chapter={chapter_number}; words={chapter_words}; attempt={attempt + 1}/2")
+            if not chapter_data:
+                raise ValueError(f"LOCAL_AI_LONG_CHAPTER_FAILED: chapter={chapter_number} did not reach 100 words.")
+            narration_parts.append(chapter_data)
+        data["narration"] = "\\n\\n".join(narration_parts)
+        print(f"LOCAL_AI_LONG_CHAPTERS_SUCCESS: chapters={len(narration_parts)}; words={len(data['narration'].split())}")
     required = ["title", "narration", "description", "sources", "scenes"]
     missing = [k for k in required if k not in data]
     scenes_value = data.get("scenes")
