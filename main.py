@@ -436,8 +436,8 @@ def render_2d_video(data):
     script = ROOT / "render_2d.py"
     if not script.exists():
         raise FileNotFoundError("render_2d.py is missing.")
-    subprocess.run(["python", str(script), "--", str(OUT / "short_metadata.json"), str(OUT), "short"],
-                   check=True, timeout=2400)
+    subprocess.run(["python", str(ROOT / "render_ai_scenes.py"), "--", str(OUT / "short_metadata.json"), str(OUT), "short"],
+                   check=True, timeout=7200)
     return OUT / "hindi_fact_short.mp4"
 
 
@@ -639,8 +639,8 @@ def render_long_video(data):
     script = ROOT / "render_2d.py"
     if not script.exists():
         raise FileNotFoundError("render_2d.py is missing.")
-    subprocess.run(["python", str(script), "--", str(OUT / "long_metadata.json"), str(OUT), "long"],
-                   check=True, timeout=3600)
+    subprocess.run(["python", str(ROOT / "render_ai_scenes.py"), "--", str(OUT / "long_metadata.json"), str(OUT), "long"],
+                   check=True, timeout=14400)
     return OUT / "hindi_facts_long.mp4", audio_duration
 
 
