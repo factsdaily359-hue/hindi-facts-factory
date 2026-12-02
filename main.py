@@ -143,7 +143,7 @@ def ask_gemini():
         model = genai.GenerativeModel(MODEL)
     prompt = """
 Create ONE highly engaging, accurate, original Hindi fact for a 35-45 second YouTube Short designed to earn attention and hold viewers until the final reveal.
-Return ONLY valid JSON with keys: title, narration, screens, description, sources.
+Return ONLY one JSON object with this exact structure and types: {"title":"Hindi title","narration":"85-105 Hindi words","screens":["line 1","line 2","line 3","line 4","line 5"],"description":"Hindi description","sources":["https://...","https://..."]}. Do not rename keys. screens MUST be an array of exactly 5 strings. sources MUST be an array of 2 or 3 URL strings.
 Rules:
 - Use natural, conversational Indian Hindi in Devanagari. It must sound like a curious Indian storyteller speaking to a friend, never formal textbook Hindi.
 - narration: 85-105 Hindi words. Start immediately with a startling question, vivid claim, or curiosity gap in the first sentence. Do NOT greet viewers or introduce the channel.
@@ -170,8 +170,12 @@ Rules:
         print(f"GEMINI_UNAVAILABLE: Short script generation failed ({exc}); switching to local Ollama.")
         data = json.loads(generate_with_ollama(prompt, 0.65, "Short"))
     required = ["title", "narration", "screens", "description", "sources"]
-    if any(k not in data for k in required) or len(data["screens"]) != 5:
-        raise ValueError("Gemini response is missing required fields.")
+    missing = [k for k in required if k not in data]
+    screens_value = data.get("screens")
+    screen_count = len(screens_value) if isinstance(screens_value, list) else "not-an-array"
+    if missing or not isinstance(screens_value, list) or screen_count != 5:
+        print(f"LOCAL_AI_SCHEMA_ERROR: missing={missing}; screens_type={type(screens_value).__name__}; screens_count={screen_count}; returned_keys={list(data.keys())}")
+        raise ValueError("AI response schema is invalid; see LOCAL_AI_SCHEMA_ERROR above.")
     if not data["sources"]:
         raise ValueError("No source references returned; refusing to publish an unsourced fact.")
     return data
