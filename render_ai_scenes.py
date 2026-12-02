@@ -100,7 +100,10 @@ def main():
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    durations = [total / expected] * expected
+    # xfade overlaps adjacent scenes by 0.65s. Add that overlap time
+    # across the scene segments so the final visual track still matches audio.
+    segment_duration = (total + 0.65 * (expected - 1)) / expected
+    durations = [segment_duration] * expected
     clips = []
     for i, image_path in enumerate(images):
         clip = out / f"ai_scene_{i+1:02d}.mp4"
