@@ -91,40 +91,71 @@ def generate_with_quota_retry(model, prompt, generation_config, label):
             time.sleep(wait_seconds)
 
 def generate_with_ollama(prompt, temperature, label):
-    """Use Ollama chat API with thinking disabled for clean JSON responses."""
+    """Generate strict JSON with Ollama; fall back from /api/chat to /api/generate."""
     import urllib.request
+    import urllib.error
 
     base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
     model_name = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
-    payload = {
+    options = {"temperature": temperature, "num_predict": 5000}
+
+    chat_payload = {
         "model": model_name,
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
         "think": False,
         "format": "json",
-        "options": {"temperature": temperature, "num_predict": 5000},
+        "options": options,
     }
-    request = urllib.request.Request(
+    chat_request = urllib.request.Request(
         base_url + "/api/chat",
-        data=json.dumps(payload).encode("utf-8"),
+        data=json.dumps(chat_payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
     print(f"LOCAL_AI: generating {label} with Ollama model {model_name} via /api/chat (thinking disabled).")
     try:
-        with urllib.request.urlopen(request, timeout=900) as response:
+        with urllib.request.urlopen(chat_request, timeout=900) as response:
             result = json.loads(response.read().decode("utf-8"))
-    except Exception as exc:
-        raise RuntimeError(
-            f"LOCAL_OLLAMA_FAILED: Could not generate {label}. "
-            f"Check that Ollama is running and model '{model_name}' is installed. "
-            f"Details: {exc}"
-        ) from exc
+        content = (result.get("message") or {}).get("content", "")
+        if content:
+            return content
+        print(f"LOCAL_AI_CHAT_EMPTY: Ollama returned an empty {label} chat message; trying /api/generate.")
+    except Exception as chat_exc:
+        print(
+            f"LOCAL_AI_CHAT_FAILED: {label} chat request failed ({chat_exc}); "
+            "trying the /api/generate fallback."
+        )
 
-    content = (result.get("message") or {}).get("content", "")
+    generate_payload = {
+        "model": model_name,
+        "prompt": prompt,
+        "stream": False,
+        "think": False,
+        "format": "json",
+        "options": options,
+    }
+    generate_request = urllib.request.Request(
+        base_url + "/api/generate",
+        data=json.dumps(generate_payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    print(f"LOCAL_AI: retrying {label} with Ollama /api/generate.")
+    try:
+        with urllib.request.urlopen(generate_request, timeout=900) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as generate_exc:
+        raise RuntimeError(
+            f"LOCAL_OLLAMA_FAILED: Both /api/chat and /api/generate failed for {label}. "
+            f"Model '{model_name}'. Chat error: {chat_exc if 'chat_exc' in locals() else 'empty response'}. "
+            f"Generate error: {generate_exc}"
+        ) from generate_exc
+
+    content = result.get("response", "")
     if not content:
         raise RuntimeError(
-            f"LOCAL_OLLAMA_FAILED: Ollama returned an empty {label} chat message. "
+            f"LOCAL_OLLAMA_FAILED: Ollama returned an empty {label} response from /api/generate. "
             f"Response keys: {', '.join(result.keys())}"
         )
     return content
