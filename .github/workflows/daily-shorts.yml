@@ -21,7 +21,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify local NVIDIA GPU, Blender and FFmpeg
+      - name: Verify Python and FFmpeg
         shell: cmd
         run: |
           python --version
