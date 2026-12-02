@@ -21,9 +21,6 @@ MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 VOICE = os.getenv("TTS_VOICE", "hi-IN-MadhurNeural")
 FONT_PATH = os.getenv("HINDI_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf")
 BOLD_FONT_PATH = os.getenv("HINDI_BOLD_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf")
-BLENDER_EXE = os.getenv("BLENDER_EXE") or shutil.which("blender") or r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
-if not Path(BLENDER_EXE).exists():
-    raise FileNotFoundError(f"Blender executable not found: {BLENDER_EXE}")
 
 def generate_with_quota_retry(model, prompt, generation_config, label):
     """Retry only short-lived Gemini outages; never burn requests on exhausted quota."""
