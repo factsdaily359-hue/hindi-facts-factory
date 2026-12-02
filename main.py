@@ -428,36 +428,20 @@ def render_video(data):
     return video
 
 
-def render_3d_video(data):
-    """Render genuine animated 3D scenes with Blender, then sync them to narration."""
-    scene_json = OUT / "short_metadata.json"
-    script = ROOT / "render_3d.py"
-    if not script.exists():
-        raise FileNotFoundError("render_3d.py is missing.")
-    subprocess.run([
-        BLENDER_EXE, "--background", "--python", str(script), "--",
-        str(scene_json), str(OUT)
-    ], check=True, timeout=2100)
+def render_2d_video(data):
+    """Create narration-driven 2D illustrated scenes; no Blender or repeated 3D reel."""
     audio = OUT / "narration.mp3"
     cta_text = (
         "और ऐसे ही मज़ेदार फैक्ट्स के लिए चैनल को सब्सक्राइब करें। "
         "कमेंट में बताइए, अगला फैक्ट किस विषय पर होना चाहिए?"
     )
-    full_narration = data["narration"].strip() + " " + cta_text
-    asyncio.run(make_voice(full_narration, audio))
-    visual = OUT / "three_d_visuals.mp4"
-    video = OUT / "hindi_fact_short.mp4"
-    # Repeat the animated scene reel only as needed to cover the full narration.
-    subprocess.run([
-        "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
-        "-map", "0:v:0", "-map", "1:a:0", "-vf",
-        "scale=1080:1920:flags=lanczos,fps=30,format=yuv420p",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
-        "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart",
-        str(video)
-    ], check=True)
-    return video
-
+    asyncio.run(make_voice(data["narration"].strip() + " " + cta_text, audio))
+    script = ROOT / "render_2d.py"
+    if not script.exists():
+        raise FileNotFoundError("render_2d.py is missing.")
+    subprocess.run(["python", str(script), "--", str(OUT / "short_metadata.json"), str(OUT), "short"],
+                   check=True, timeout=2400)
+    return OUT / "hindi_fact_short.mp4"
 
 
 def make_thumbnail(video_path, title, filename, size):
@@ -641,7 +625,7 @@ async def make_long_voice(text, path):
 
 
 def render_long_video(data):
-    """Render landscape 3D scene footage and loop it under the complete narration."""
+    """Render eight distinct 2D illustrated scenes across the long narration."""
     audio = OUT / "long_narration.mp3"
     asyncio.run(make_long_voice(data["narration"].strip(), audio))
     probe = subprocess.run([
@@ -649,27 +633,12 @@ def render_long_video(data):
         "-of", "default=noprint_wrappers=1:nokey=1", str(audio)
     ], check=True, capture_output=True, text=True)
     audio_duration = float(probe.stdout.strip())
-
-    scene_json = OUT / "long_metadata.json"
-    blender_script = ROOT / "render_3d.py"
-    if not blender_script.exists():
-        raise FileNotFoundError("render_3d.py is missing.")
-    subprocess.run([
-        BLENDER_EXE, "--background", "--python", str(blender_script), "--",
-        str(scene_json), str(OUT), "long"
-    ], check=True, timeout=2400)
-
-    visual = OUT / "long_3d_visuals.mp4"
-    video = OUT / "hindi_facts_long.mp4"
-    subprocess.run([
-        "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
-        "-map", "0:v:0", "-map", "1:a:0", "-vf",
-        "scale=1920:1080:flags=lanczos,fps=30,format=yuv420p",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
-        str(video)
-    ], check=True)
-    return video, audio_duration
+    script = ROOT / "render_2d.py"
+    if not script.exists():
+        raise FileNotFoundError("render_2d.py is missing.")
+    subprocess.run(["python", str(script), "--", str(OUT / "long_metadata.json"), str(OUT), "long"],
+                   check=True, timeout=3600)
+    return OUT / "hindi_facts_long.mp4", audio_duration
 
 
 def upload_long_video(path, data):
@@ -708,7 +677,7 @@ def main():
     # Create both formats daily; the long-form script is generated separately.
     short_data = ask_gemini()
     (OUT / "short_metadata.json").write_text(json.dumps(short_data, ensure_ascii=False, indent=2), encoding="utf-8")
-    short_video = render_3d_video(short_data)
+    short_video = render_2d_video(short_data)
     long_data = ask_gemini_long()
     (OUT / "long_metadata.json").write_text(json.dumps(long_data, ensure_ascii=False, indent=2), encoding="utf-8")
     long_video, long_seconds = render_long_video(long_data)
