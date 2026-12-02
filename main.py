@@ -524,9 +524,11 @@ def upload_video(path, data):
 
 def ask_gemini_long():
     """Generate a separate, researched-feeling long-form Hindi explainer."""
-    key = os.environ["GEMINI_API_KEY"]
-    genai.configure(api_key=key)
-    model = genai.GenerativeModel(MODEL)
+    key = os.getenv("GEMINI_API_KEY")
+    model = None
+    if key:
+        genai.configure(api_key=key)
+        model = genai.GenerativeModel(MODEL)
     prompt = """
 Create ONE original, accurate long-form Hindi YouTube explainer designed for an approximately 8-minute video.
 Return ONLY valid JSON with keys: title, narration, description, sources, scenes.
@@ -545,6 +547,8 @@ Rules:
 - Avoid medical, political, financial, dangerous, disputed, or breaking-news claims.
 """
     try:
+        if model is None:
+            raise RuntimeError("GEMINI_API_KEY is not configured.")
         response = generate_with_quota_retry(
             model, prompt,
             {"temperature": 0.55, "response_mime_type": "application/json"},
