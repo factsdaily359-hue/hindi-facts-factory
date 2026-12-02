@@ -95,6 +95,41 @@ def generate_with_quota_retry(model, prompt, generation_config, label):
             )
             time.sleep(wait_seconds)
 
+def generate_with_ollama(prompt, temperature, label):
+    """Use the local Ollama service on the self-hosted Windows runner."""
+    import urllib.request
+    import urllib.error
+
+    base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+    model_name = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+    payload = {
+        "model": model_name,
+        "prompt": prompt,
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": temperature, "num_predict": 5000},
+    }
+    request = urllib.request.Request(
+        base_url + "/api/generate",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    print(f"LOCAL_AI: generating {label} with Ollama model {model_name}.")
+    try:
+        with urllib.request.urlopen(request, timeout=900) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError(
+            f"LOCAL_OLLAMA_FAILED: Could not generate {label}. "
+            f"Check that Ollama is running and model '{model_name}' is installed. "
+            f"Details: {exc}"
+        ) from exc
+    if not result.get("response"):
+        raise RuntimeError(f"LOCAL_OLLAMA_FAILED: Ollama returned an empty {label} response.")
+    return result["response"]
+
+
 def ask_gemini():
     key = os.environ["GEMINI_API_KEY"]
     genai.configure(api_key=key)
@@ -115,12 +150,16 @@ Rules:
 - Prefer unusual but well-established science, nature, history, space, or everyday-life facts. Avoid medical, political, financial, dangerous, disputed, or breaking-news claims.
 - Avoid repeating common generic facts.
 """
-    response = generate_with_quota_retry(
-        model, prompt,
-        {"temperature": 0.65, "response_mime_type": "application/json"},
-        "Short",
-    )
-    data = json.loads(response.text)
+    try:
+        response = generate_with_quota_retry(
+            model, prompt,
+            {"temperature": 0.65, "response_mime_type": "application/json"},
+            "Short",
+        )
+        data = json.loads(response.text)
+    except Exception as exc:
+        print(f"GEMINI_UNAVAILABLE: Short script generation failed ({exc}); switching to local Ollama.")
+        data = json.loads(generate_with_ollama(prompt, 0.65, "Short"))
     required = ["title", "narration", "screens", "description", "sources"]
     if any(k not in data for k in required) or len(data["screens"]) != 5:
         raise ValueError("Gemini response is missing required fields.")
@@ -501,12 +540,16 @@ Rules:
 - sources: 2-4 real, directly relevant URLs from credible institutions, universities, government bodies, museums, or peer-reviewed publishers. Never invent URLs. Return fewer if uncertain.
 - Avoid medical, political, financial, dangerous, disputed, or breaking-news claims.
 """
-    response = generate_with_quota_retry(
-        model, prompt,
-        {"temperature": 0.55, "response_mime_type": "application/json"},
-        "Long video",
-    )
-    data = json.loads(response.text)
+    try:
+        response = generate_with_quota_retry(
+            model, prompt,
+            {"temperature": 0.55, "response_mime_type": "application/json"},
+            "Long video",
+        )
+        data = json.loads(response.text)
+    except Exception as exc:
+        print(f"GEMINI_UNAVAILABLE: Long-video script generation failed ({exc}); switching to local Ollama.")
+        data = json.loads(generate_with_ollama(prompt, 0.55, "Long video"))
     if not all(k in data for k in ["title", "narration", "description", "sources", "scenes"]):
         raise ValueError("Long-video response is missing required fields.")
     if len(data["scenes"]) != 8 or len(data["narration"].split()) < 700:
