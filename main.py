@@ -530,7 +530,7 @@ Rules:
 - Write for spoken delivery, not an essay: use clear everyday Indian Hindi, short-to-medium sentences, natural punctuation and breathing pauses; spell out numbers where practical; avoid awkward English acronyms, tongue-twisting compounds and overly Sanskritized words. Explain technical ideas simply. No padding, repeated points, fake suspense, fabricated facts, or exaggerated claims.
 - Include natural transitions between sections. Keep spoken sentences comfortable for voice narration.
 - End with a short question for comments, followed by this CTA in Hindi: "ऐसे ही दिलचस्प वीडियो के लिए चैनल को सब्सक्राइब करें।"
-- scenes: exactly 8 concise visual scene descriptions in Hindi, each corresponding to a different part of the narration. These are visual direction labels, NOT subtitles or captions.
+- scenes: exactly 8 concise visual scene descriptions in Hindi, one for each broad chapter of the narration (opening, context, explanation 1, explanation 2, example, surprising detail, conclusion, final image). Do NOT create one scene per sentence or paragraph. Each item must be one short string of 8-20 words. These are visual direction labels, NOT subtitles or captions.
 - title: truthful, curiosity-driven Hindi title, max 100 characters.
 - description: concise Hindi summary.
 - sources: 2-4 real, directly relevant URLs from credible institutions, universities, government bodies, museums, or peer-reviewed publishers. Never invent URLs. Return fewer if uncertain.
@@ -554,9 +554,15 @@ Rules:
     sources_value = data.get("sources")
     scene_count = len(scenes_value) if isinstance(scenes_value, list) else "not-an-array"
     narration_words = len(data.get("narration", "").split()) if isinstance(data.get("narration"), str) else 0
-    if missing or not isinstance(scenes_value, list) or scene_count != 8:
+    if missing or not isinstance(scenes_value, list) or scene_count < 8 or not all(isinstance(x, str) and x.strip() for x in scenes_value):
         print(f"LOCAL_AI_LONG_SCHEMA_ERROR: missing={missing}; scenes_type={type(scenes_value).__name__}; scenes_count={scene_count}; returned_keys={list(data.keys())}")
-        raise ValueError("Long-video AI response schema is invalid; see LOCAL_AI_LONG_SCHEMA_ERROR above.")
+        raise ValueError("Long-video AI response schema is invalid; scenes must contain at least 8 non-empty strings.")
+    if scene_count > 8:
+        # Some local models over-generate one scene per narration beat. Sample 8 evenly
+        # across the full story so the visual sequence still covers beginning to end.
+        indices = [round(i * (scene_count - 1) / 7) for i in range(8)]
+        data["scenes"] = [scenes_value[i].strip() for i in indices]
+        print(f"LOCAL_AI_LONG_SCENES_NORMALIZED: {scene_count} scenes reduced to 8 story beats.")
     if not isinstance(data.get("narration"), str) or narration_words < 700:
         print(f"LOCAL_AI_LONG_LENGTH_ERROR: narration_words={narration_words}")
         raise ValueError("Long-video script is too short.")
