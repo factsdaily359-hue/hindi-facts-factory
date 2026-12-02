@@ -143,14 +143,14 @@ def ask_gemini():
         model = genai.GenerativeModel(MODEL)
     prompt = """
 Create ONE highly engaging, accurate, original Hindi fact for a 35-45 second YouTube Short designed to earn attention and hold viewers until the final reveal.
-Return ONLY one JSON object with this exact structure and types: {"title":"Hindi title","narration":"85-105 Hindi words","screens":["line 1","line 2","line 3","line 4","line 5"],"description":"Hindi description","sources":["https://...","https://..."]}. Do not rename keys. screens MUST be an array of exactly 5 strings. sources MUST be an array of 2 or 3 URL strings.
+Return ONLY one JSON object with this exact structure and types: {"title":"Hindi title","narration":"85-105 Hindi words","screens":["line 1","line 2","line 3","line 4","line 5"],"visual_scenes":["Detailed visual scene 1","Detailed visual scene 2","Detailed visual scene 3","Detailed visual scene 4","Detailed visual scene 5"],"description":"Hindi description","sources":["https://...","https://..."]}. Do not rename keys. screens MUST be an array of exactly 5 strings. sources MUST be an array of 2 or 3 URL strings.
 Rules:
 - Use natural, conversational Indian Hindi in Devanagari. It must sound like a curious Indian storyteller speaking to a friend, never formal textbook Hindi.
 - narration: 85-105 Hindi words. Start immediately with a startling question, vivid claim, or curiosity gap in the first sentence. Do NOT greet viewers or introduce the channel.
 - Build one clear curiosity loop: tease the surprising answer early, reveal useful clues progressively, then deliver the strongest verified payoff near the end.
 - Write for speech, not reading: use short natural sentences, commas and question marks where a real Indian narrator would pause; spell out numbers in Hindi words; avoid awkward English acronyms, tongue-twisting compounds, and overly Sanskritized vocabulary. Use varied sentence lengths and conversational transitions. No filler, repetition, fake suspense, or exaggerated claims.
 - End with a natural one-line question that invites comments; avoid begging for likes/subscriptions.
-- screens: exactly 5 concise Hindi Devanagari lines, each max 8 words. Scene 1 must be a scroll-stopping hook; scenes 2-4 escalate the explanation; scene 5 delivers the payoff. Each line must match the narration at that moment.
+- screens: exactly 5 concise Hindi Devanagari text lines, each max 8 words. These are metadata only; do not place them as full-screen text cards.\n- visual_scenes: exactly 5 detailed visual descriptions in Hindi, one for each sequential beat of the narration. Describe concrete visible subjects, setting, action, camera framing and movement. Each scene must directly depict what the narrator says at that point; do not repeat the same subject or use abstract glowing spheres/orbit rings unless the narration is actually about them. No text, labels or subtitles inside the image.
 - title: concise curiosity-driven Hindi title, truthful and not clickbait.
 - description: concise Hindi summary and source references.
 - sources: 2 or 3 real, directly relevant URLs from credible institutions, universities, government bodies, museums, or peer-reviewed publishers. Never fabricate URLs or claim a source verifies something it does not. If uncertain about a URL, return fewer sources rather than inventing one.
@@ -169,7 +169,7 @@ Rules:
     except Exception as exc:
         print(f"GEMINI_UNAVAILABLE: Short script generation failed ({exc}); switching to local Ollama.")
         data = json.loads(generate_with_ollama(prompt, 0.65, "Short"))
-    required = ["title", "narration", "screens", "description", "sources"]
+    required = ["title", "narration", "screens", "visual_scenes", "description", "sources"]
     missing = [k for k in required if k not in data]
     screens_value = data.get("screens")
     screen_count = len(screens_value) if isinstance(screens_value, list) else "not-an-array"
