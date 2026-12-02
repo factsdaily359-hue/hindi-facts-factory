@@ -26,7 +26,6 @@ jobs:
         run: |
           python --version
           python -m pip --version
-          nvidia-smi
           if not exist "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" exit /b 1
           ffmpeg -version
 
