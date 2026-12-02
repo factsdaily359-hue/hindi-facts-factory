@@ -1,4 +1,3 @@
-import asyncio
 import json
 import os
 import random
@@ -7,7 +6,6 @@ import shutil
 import textwrap
 from pathlib import Path
 
-import edge_tts
 import google.generativeai as genai
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -18,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "output"
 OUT.mkdir(exist_ok=True)
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-VOICE = os.getenv("TTS_VOICE", "hi-IN-MadhurNeural")
+ELEVENLABS_MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 FONT_PATH = os.getenv("HINDI_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf")
 BOLD_FONT_PATH = os.getenv("HINDI_BOLD_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf")
 
@@ -351,10 +349,52 @@ def make_cta_card():
     img.save(path)
     return path
 
-async def make_voice(text, path):
-    # Slightly slower, neutral pitch and no exaggerated processing for clearer conversational Hindi.
-    communicate = edge_tts.Communicate(text, VOICE, rate="-4%", volume="+0%", pitch="+0Hz")
-    await communicate.save(str(path))
+def make_voice(text, path):
+    """Generate Hindi narration with ElevenLabs; credentials stay in GitHub Secrets."""
+    import urllib.request
+    import urllib.error
+
+    api_key = os.getenv("ELEVENLABS_API_KEY")
+    voice_id = os.getenv("ELEVENLABS_VOICE_ID")
+    if not api_key or not voice_id:
+        raise RuntimeError(
+            "ELEVENLABS_NOT_CONFIGURED: Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID "
+            "to GitHub repository Actions secrets before running video generation."
+        )
+
+    endpoint = "https://api.elevenlabs.io/v1/text-to-speech/" + voice_id + "?output_format=mp3_44100_128"
+    payload = {
+        "text": text,
+        "model_id": ELEVENLABS_MODEL,
+        "language_code": "hi",
+        "voice_settings": {
+            "stability": 0.48,
+            "similarity_boost": 0.78,
+            "style": 0.18,
+            "use_speaker_boost": True
+        }
+    }
+    request = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "audio/mpeg"},
+        method="POST"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            audio_bytes = response.read()
+        if not audio_bytes:
+            raise RuntimeError("ElevenLabs returned an empty audio response.")
+        Path(path).write_bytes(audio_bytes)
+        print("ELEVENLABS_TTS_SUCCESS=" + str(path))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:1200]
+        raise RuntimeError(
+            f"ELEVENLABS_API_ERROR: HTTP {exc.code}. Check API key, voice ID, plan quota "
+            f"and voice access. Details: {detail}"
+        ) from exc
+    except Exception as exc:
+        raise RuntimeError("ELEVENLABS_TTS_FAILED: " + str(exc)) from exc
 
 def render_video(data):
     cards = [make_card(line, i) for i, line in enumerate(data["screens"])]
@@ -364,7 +404,7 @@ def render_video(data):
         "कमेंट में बताइए, अगला फैक्ट किस विषय पर होना चाहिए?"
     )
     full_narration = data["narration"].strip() + " " + cta_text
-    asyncio.run(make_voice(full_narration, audio))
+    make_voice(full_narration, audio)
 
     # Turn each illustrated 2D scene card into a moving 9-second shot.
     # Slow camera pushes and alternating pans create motion instead of a static slideshow.
@@ -432,7 +472,7 @@ def render_2d_video(data):
         "और ऐसे ही मज़ेदार फैक्ट्स के लिए चैनल को सब्सक्राइब करें। "
         "कमेंट में बताइए, अगला फैक्ट किस विषय पर होना चाहिए?"
     )
-    asyncio.run(make_voice(data["narration"].strip() + " " + cta_text, audio))
+    make_voice(data["narration"].strip() + " " + cta_text, audio)
     script = ROOT / "render_2d.py"
     if not script.exists():
         raise FileNotFoundError("render_2d.py is missing.")
@@ -621,16 +661,15 @@ def make_long_card(scene_text, index, title):
     return path
 
 
-async def make_long_voice(text, path):
-    # Match the Short: relaxed pace and unchanged natural pitch.
-    communicate = edge_tts.Communicate(text, VOICE, rate="-4%", volume="+0%", pitch="+0Hz")
-    await communicate.save(str(path))
+def make_long_voice(text, path):
+    """Use the same configured ElevenLabs Hindi voice for long-form narration."""
+    make_voice(text, path)
 
 
 def render_long_video(data):
     """Render eight distinct 2D illustrated scenes across the long narration."""
     audio = OUT / "long_narration.mp3"
-    asyncio.run(make_long_voice(data["narration"].strip(), audio))
+    make_long_voice(data["narration"].strip(), audio)
     probe = subprocess.run([
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
         "-of", "default=noprint_wrappers=1:nokey=1", str(audio)
