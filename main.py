@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "output"
 OUT.mkdir(exist_ok=True)
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-ELEVENLABS_MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 FONT_PATH = os.getenv("HINDI_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf")
 BOLD_FONT_PATH = os.getenv("HINDI_BOLD_FONT_PATH", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf")
 
@@ -381,51 +380,49 @@ def make_cta_card():
     return path
 
 def make_voice(text, path):
-    """Generate Hindi narration with ElevenLabs; credentials stay in GitHub Secrets."""
-    import urllib.request
-    import urllib.error
+    """Generate Hindi narration with the user's locally cloned Chatterbox voice."""
+    import tempfile
 
-    api_key = os.getenv("ELEVENLABS_API_KEY")
-    voice_id = os.getenv("ELEVENLABS_VOICE_ID")
-    if not api_key or not voice_id:
-        raise RuntimeError(
-            "ELEVENLABS_NOT_CONFIGURED: Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID "
-            "to GitHub repository Actions secrets before running video generation."
+    reference = Path(os.getenv(
+        "VOICE_REFERENCE_PATH",
+        r"C:\Users\USER\Desktop\ShortsFactory_Starter\ShortsFactory\input\my_voice_reference.wav",
+    ))
+    chatterbox_python = Path(os.getenv(
+        "CHATTERBOX_PYTHON",
+        r"C:\Users\USER\Desktop\ShortsFactory_Starter\ShortsFactory\chatterbox_env\Scripts\python.exe",
+    ))
+    helper = ROOT / "local_chatterbox_tts.py"
+
+    if not reference.is_file():
+        raise FileNotFoundError(
+            "VOICE_REFERENCE_MISSING: Put your own reference recording at " + str(reference)
         )
+    if not chatterbox_python.is_file():
+        raise FileNotFoundError(
+            "CHATTERBOX_ENV_MISSING: Chatterbox Python environment not found at "
+            + str(chatterbox_python)
+        )
+    if not helper.is_file():
+        raise FileNotFoundError("local_chatterbox_tts.py is missing from the repository.")
 
-    endpoint = "https://api.elevenlabs.io/v1/text-to-speech/" + voice_id + "?output_format=mp3_44100_128"
-    payload = {
-        "text": text,
-        "model_id": ELEVENLABS_MODEL,
-        "language_code": "hi",
-        "voice_settings": {
-            "stability": 0.48,
-            "similarity_boost": 0.78,
-            "style": 0.18,
-            "use_speaker_boost": True
-        }
-    }
-    request = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "audio/mpeg"},
-        method="POST"
+    wav_path = Path(path).with_suffix(".wav")
+    print("LOCAL_CHATTERBOX: generating Hindi narration with your own reference voice.")
+    subprocess.run(
+        [str(chatterbox_python), str(helper), "--text", text,
+         "--reference", str(reference), "--output", str(wav_path)],
+        check=True,
+        timeout=14400,
     )
-    try:
-        with urllib.request.urlopen(request, timeout=300) as response:
-            audio_bytes = response.read()
-        if not audio_bytes:
-            raise RuntimeError("ElevenLabs returned an empty audio response.")
-        Path(path).write_bytes(audio_bytes)
-        print("ELEVENLABS_TTS_SUCCESS=" + str(path))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:1200]
-        raise RuntimeError(
-            f"ELEVENLABS_API_ERROR: HTTP {exc.code}. Check API key, voice ID, plan quota "
-            f"and voice access. Details: {detail}"
-        ) from exc
-    except Exception as exc:
-        raise RuntimeError("ELEVENLABS_TTS_FAILED: " + str(exc)) from exc
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", str(wav_path), "-vn", "-c:a", "libmp3lame",
+         "-b:a", "192k", str(path)],
+        check=True,
+        timeout=1800,
+    )
+    wav_path.unlink(missing_ok=True)
+    if not Path(path).is_file() or Path(path).stat().st_size == 0:
+        raise RuntimeError("LOCAL_CHATTERBOX_FAILED: narration audio file was not created.")
+    print("LOCAL_CHATTERBOX_TTS_SUCCESS=" + str(path))
 
 def render_video(data):
     cards = [make_card(line, i) for i, line in enumerate(data["screens"])]
